@@ -81,9 +81,6 @@ in the `build.gradle` file, depending on the LLM provider they want to use.
 #### OpenAI
 
 Create an OpenAI API key by following the [OpenAI's quickstart](https://platform.openai.com/docs/quickstart).
-If you don't have your own OpenAI API key, don't worry!
-You can temporarily use the `demo` key, which OpenAI provides free of charge for demonstration purposes.
-This `demo` key has a quota, is limited to the gpt-4o-mini model, and is intended solely for demonstration use.
 
 Export your OpenAI API key as environment variable:
 ```bash
