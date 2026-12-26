@@ -41,6 +41,9 @@ Here are **some examples** of what you could ask:
 4. Which owners have dogs?
 5. Add a dog for Betty. Its name is Moopsie. His birthday is on 2 October 2024.
 6. Add today's visit to Moopsie.
+7. Which owners live in Madison and have a dog?
+8. Who owns a pet named Lucky?
+9. How many owners have a cat?
 
 ![Screenshot of the chat dialog](docs/chat-dialog.png)
 
