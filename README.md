@@ -61,17 +61,17 @@ Spring Petclinic supports both `Maven` and `Gradle` build tools.
 
 #### Maven build
 
-Switching between LLM is done using **Maven profiles**. Three Maven profiles are provided: 
-1. `openai` (default)
-2. `azure-openai`
-3. `ollama`
+Two Maven profiles select the LangChain4j Spring Boot starter:
+1. `openai` (default), for OpenAI, OpenRouter and Azure OpenAI
+2. `ollama`
 
 By default, thanks to the default `openai` profile, the `langchain4j-open-ai-spring-boot4-starter` dependency is enabled.
-You can change it to `langchain4j-azure-open-ai-spring-boot-starter` or `langchain4j-ollama-spring-boot4-starter` by activating the corresponding profile.
+You can change it to `langchain4j-ollama-spring-boot4-starter` by activating the corresponding profile:
 ```shell
-./mvnw package -P azure-openai
+./mvnw package -P ollama
 ```
-`in either`pom.xml` or in `build.gradle`, depending on your build tool of choice.
+
+OpenRouter and Azure OpenAI use the same starter as OpenAI. They are selected at runtime with a **Spring profile** (see below).
 
 #### Gradle build
 
@@ -112,14 +112,28 @@ The `openrouter` profile points LangChain4j to `https://openrouter.ai/api/v1` an
 
 #### Azure OpenAI
 
-Create a Azure OpenAI resource in your Azure Portal.
-Refer to the [Azure's documentation](https://learn.microsoft.com/en-us/azure/ai-services/openai/) for further information on how to obtain these.
+Azure OpenAI (Microsoft Foundry) is accessed through its [v1 API](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle), which is compatible with the OpenAI API.
+It uses the default `openai` Maven/Gradle dependency and the dedicated `azure-openai` Spring profile ([application-azure-openai.properties](src/main/resources/application-azure-openai.properties)).
 
-Then export your API keys and endpoint as environment variables:
-```bash
-export AZURE_OPENAI_ENDPOINT="https://your_resource.openai.azure.com"
-export AZURE_OPENAI_KEY="your_api_key_here"
-```
+1. Create an Azure OpenAI resource in your Azure Portal and deploy the `gpt-6-luna` model.
+   Refer to the [Azure's documentation](https://learn.microsoft.com/en-us/azure/ai-services/openai/) for further information.
+2. Export your API key and endpoint as environment variables. The endpoint is the URL of the resource, without a trailing slash. The `azure-openai` profile appends `/openai/v1` to it.
+   ```bash
+   export AZURE_OPENAI_ENDPOINT="https://your_resource.openai.azure.com"
+   export AZURE_OPENAI_KEY="your_api_key_here"
+   ```
+   If your deployment is not named `gpt-6-luna`, also export its name:
+   ```bash
+   export AZURE_OPENAI_DEPLOYMENT="your_deployment_name"
+   ```
+3. Run the application with the `azure-openai` Spring profile:
+   ```bash
+   ./mvnw spring-boot:run -Dspring-boot.run.profiles=azure-openai
+   ```
+   Or with Gradle:
+   ```bash
+   SPRING_PROFILES_ACTIVE=azure-openai ./gradlew bootRun
+   ```
 
 #### Ollama
 
