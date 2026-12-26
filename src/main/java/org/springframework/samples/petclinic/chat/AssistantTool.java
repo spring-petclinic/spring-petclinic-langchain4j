@@ -1,11 +1,15 @@
 package org.springframework.samples.petclinic.chat;
 
+import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.samples.petclinic.owner.*;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -19,6 +23,8 @@ import java.util.List;
  */
 @Component
 public class AssistantTool {
+
+	private static final int OWNERS_PAGE_SIZE = 20;
 
 	private final OwnerRepository ownerRepository;
 
@@ -37,11 +43,43 @@ public class AssistantTool {
 		return LocalDate.now().toString();
 	}
 
-	@Tool("List the owners that the pet clinic has: ownerId, name, address, phone number, pets")
-	public List<Owner> getAllOwners() {
-		Pageable pageable = PageRequest.of(0, 100);
-		Page<Owner> ownerPage = ownerRepository.findAll(pageable);
-		return ownerPage.getContent();
+	@Tool("""
+			Search the owners of the pet clinic: ownerId, name, address, phone number, pets and visits. \
+			All criteria are optional and combined with AND. Without any criteria, all owners are listed. \
+			Results are paginated: if totalPages is greater than 1, give the user the total number of owners""")
+	public OwnerSearchResult findOwners(
+			@P(value = "First name, last name or full name of the owner, or a part of it",
+					required = false) String ownerName,
+			@P(value = "City where the owner lives", required = false) String city,
+			@P(value = "Name of one of the owner's pets", required = false) String petName,
+			@P(value = "Type of pet in English and singular, e.g. dog", required = false) String petType,
+			@P(value = "Page number, starting at 1. Default is 1", required = false) Integer page) {
+		checkPetType(petType);
+		int pageNumber = (page == null) ? 1 : Math.max(page, 1);
+		// "Contains" search on the name: no index is used. For large volumes, consider a
+		// database-specific one, such as pg_trgm on PostgreSQL.
+		Specification<Owner> criteria = OwnerSpecifications.hasName(ownerName)
+			.and(OwnerSpecifications.livesIn(city))
+			.and(OwnerSpecifications.hasPet(petName, petType));
+		Pageable pageable = PageRequest.of(pageNumber - 1, OWNERS_PAGE_SIZE, Sort.by("lastName", "firstName", "id"));
+		Page<Owner> owners = ownerRepository.findAll(criteria, pageable);
+		return new OwnerSearchResult(owners.getContent(), owners.getTotalElements(), pageNumber,
+				owners.getTotalPages());
+	}
+
+	/**
+	 * Rather than an empty result that would mislead the LLM, the error message gives it
+	 * the valid pet types.
+	 */
+	private void checkPetType(String petType) {
+		if (!StringUtils.hasText(petType)) {
+			return;
+		}
+		List<String> validTypes = petTypeRepository.findPetTypes().stream().map(PetType::getName).toList();
+		if (validTypes.stream().noneMatch(petType.strip()::equalsIgnoreCase)) {
+			throw new IllegalArgumentException(
+					"Unknown pet type '%s'. Valid pet types: %s".formatted(petType, String.join(", ", validTypes)));
+		}
 	}
 
 	@Tool("Add a pet with the specified petTypeId, to an owner identified by the ownerId")
