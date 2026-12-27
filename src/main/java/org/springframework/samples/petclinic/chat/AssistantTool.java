@@ -88,8 +88,25 @@ public class AssistantTool {
 		// Waiting for https://github.com/langchain4j/langchain4j/issues/2249
 		pet.setName(petName);
 		owner.addPet(pet);
-		this.ownerRepository.save(owner);
-		return owner;
+		return this.ownerRepository.save(owner);
+	}
+
+	@Tool("""
+			Add a visit to a pet identified by its ownerId and petId. \
+			The visit date must be in YYYY-MM-DD format (use currentDate for today). \
+			If the user does not specify a visit description, use 'General checkup'.""")
+	public Owner addVisitToPet(@P("The owner's ID") Integer ownerId, @P("The pet's ID") Integer petId,
+			@P(value = "The visit date in YYYY-MM-DD format; defaults to today if not specified",
+					required = false) String date,
+			@P(value = "Description of the visit; defaults to 'General checkup' if not specified",
+					required = false) String description) {
+		Owner owner = this.ownerRepository.findById(ownerId)
+			.orElseThrow(() -> new IllegalArgumentException("Owner not found with id: " + ownerId));
+		Visit visit = new Visit();
+		visit.setDate(date != null && !date.isBlank() ? LocalDate.parse(date) : LocalDate.now());
+		visit.setDescription(description != null && !description.isBlank() ? description : "General checkup");
+		owner.addVisit(petId, visit);
+		return this.ownerRepository.save(owner);
 	}
 
 	@Tool("List all pairs of petTypeId and pet type name")

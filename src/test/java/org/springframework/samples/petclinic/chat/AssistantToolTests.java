@@ -12,8 +12,10 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace;
 import org.springframework.samples.petclinic.owner.Owner;
 import org.springframework.samples.petclinic.owner.OwnerRepository;
+import org.springframework.samples.petclinic.owner.Pet;
 import org.springframework.samples.petclinic.owner.PetTypeRepository;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -149,6 +151,60 @@ class AssistantToolTests {
 		assertThat(findOwners.parameters().properties()).containsOnlyKeys("ownerName", "city", "petName", "petType",
 				"page");
 		assertThat(findOwners.parameters().required()).isEmpty();
+	}
+
+	@Test
+	void addVisitToPetPersistsVisitWithExplicitDateAndDescription() {
+		LocalDate visitDate = LocalDate.now();
+		Owner updatedOwner = this.assistantTool.addVisitToPet(2, 2, visitDate.toString(), "Annual vaccination");
+
+		Pet basil = updatedOwner.getPet(2);
+		assertThat(basil).isNotNull();
+		assertThat(basil.getVisits()).anySatisfy(visit -> {
+			assertThat(visit.getId()).isNotNull();
+			assertThat(visit.getDate()).isEqualTo(visitDate);
+			assertThat(visit.getDescription()).isEqualTo("Annual vaccination");
+		});
+	}
+
+	@Test
+	void addVisitToPetDefaultsDateAndDescriptionWhenMissing() {
+		LocalDate today = LocalDate.now();
+		Owner updatedOwner = this.assistantTool.addVisitToPet(2, 2, null, "   ");
+
+		Pet basil = updatedOwner.getPet(2);
+		assertThat(basil).isNotNull();
+		assertThat(basil.getVisits()).anySatisfy(visit -> {
+			assertThat(visit.getId()).isNotNull();
+			assertThat(visit.getDate()).isEqualTo(today);
+			assertThat(visit.getDescription()).isEqualTo("General checkup");
+		});
+	}
+
+	@Test
+	void addVisitToPetThrowsWhenOwnerNotFound() {
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.assistantTool.addVisitToPet(9999, 2, LocalDate.now().toString(), "Checkup"))
+			.withMessageContaining("Owner not found");
+	}
+
+	@Test
+	void addVisitToPetThrowsWhenPetNotFound() {
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.assistantTool.addVisitToPet(2, 9999, LocalDate.now().toString(), "Checkup"))
+			.withMessageContaining("Invalid Pet identifier");
+	}
+
+	@Test
+	void addVisitToPetRequiresOnlyOwnerAndPetIdsForTheLlm() {
+		ToolSpecification addVisitToPet = ToolSpecifications.toolSpecificationsFrom(AssistantTool.class)
+			.stream()
+			.filter(tool -> tool.name().equals("addVisitToPet"))
+			.findFirst()
+			.orElseThrow();
+
+		assertThat(addVisitToPet.parameters().properties()).containsOnlyKeys("ownerId", "petId", "date", "description");
+		assertThat(addVisitToPet.parameters().required()).containsExactlyInAnyOrder("ownerId", "petId");
 	}
 
 	private static List<String> fullNames(OwnerSearchResult result) {
