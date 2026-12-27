@@ -72,10 +72,10 @@ When resolving conflicts and reviewing merged files, adopt all upstream upgrades
 - **LangChain4j & Webjar Properties**: Preserve `<webjars-marked.version>` (used by the chat UI to render Markdown responses) and `<langchain4j.version>`.
 - **Dependency Management**: Preserve the `<dependencyManagement>` section importing `dev.langchain4j:langchain4j-bom:${langchain4j.version}`.
 - **Dependencies**:
-  - Preserve the LangChain4j dependencies (`langchain4j-spring-boot-starter`, `langchain4j-embeddings-all-minilm-l6-v2`, `langchain4j-http-client-spring-boot4-restclient`, `langchain4j-open-ai-spring-boot4-starter`).
+  - Preserve the LangChain4j dependencies (`langchain4j-spring-boot-starter`, `langchain4j-embeddings-all-minilm-l6-v2`, `langchain4j-http-client-spring-boot4-restclient`). Do not add an LLM starter here: each one belongs to its Maven profile, otherwise two `ChatModel` beans conflict at startup.
   - Preserve `org.webjars.npm:marked:${webjars-marked.version}`.
   - Preserve `org.testcontainers:testcontainers-postgresql` in `test` scope (required because `PostgresIntegrationTests` uses `PostgreSQLContainer` directly instead of Docker Compose).
-- **LLM Maven Profiles**: Preserve the three profiles at the bottom of `pom.xml`: `openai` (active by default), `azure-openai`, and `ollama`.
+- **LLM Maven Profiles**: Preserve the two profiles at the bottom of `pom.xml`: `openai` (active by default) and `ollama`. Azure OpenAI and OpenRouter use the `openai` starter with a Spring profile (`application-azure-openai.properties`, `application-openrouter.properties`).
 
 #### B. Gradle Build (`build.gradle`)
 - **Versions**: Update the `org.springframework.boot` plugin version, project `version`, and `ext.*` dependency versions to match `canonical`.
@@ -97,7 +97,7 @@ When resolving conflicts and reviewing merged files, adopt all upstream upgrades
 - **Adapting `chat/` to Domain Changes**: If `canonical` changes method signatures in `OwnerRepository`, `VetRepository`, or domain entities (such as `Owner`, `Pet`, `Visit`), update `src/main/java/org/springframework/samples/petclinic/chat/AssistantTool.java` and any other `chat/` classes to match the new APIs.
 
 #### D. Configuration, UI & Dataset
-- **`src/main/resources/application.properties`**: Preserve the `logging.level.dev.langchain4j=DEBUG`, `logging.level.dev.ai4j.openai4j=DEBUG`, `logging.level.org.springframework.samples.petclinic=DEBUG` settings and all `langchain4j.azure-open-ai.*`, `langchain4j.open-ai.*`, and `langchain4j.ollama.*` configuration blocks.
+- **`src/main/resources/application.properties`**: Preserve the `logging.level.dev.langchain4j=DEBUG`, `logging.level.dev.ai4j.openai4j=DEBUG`, `logging.level.org.springframework.samples.petclinic=DEBUG` settings and all `langchain4j.open-ai.*` and `langchain4j.ollama.*` configuration blocks.
 - **Chatbox UI (`layout.html`, `petclinic.scss`, `petclinic.css`, `.gitattributes`, `.gitignore`)**:
   - In `src/main/resources/templates/fragments/layout.html`, preserve `<link rel="stylesheet" th:href="@{/resources/css/chat.css}" />`, the `<div class="chatbox" id="chatbox">...</div>` markup, `<script th:src="@{/webjars/marked/.../marked.min.js}"></script>`, and `<script th:src="@{/resources/js/chat.js}"></script>`. If `webjars-marked.version` changed, update the script path in `layout.html` accordingly.
   - Preserve the custom SCSS/CSS rules in `src/main/scss/petclinic.scss` and `src/main/resources/static/resources/css/petclinic.css`.
