@@ -28,6 +28,8 @@ This can be achieved thanks to:
 * **Retrieval-Augmented Generation** (RAG) enables an LLM to incorporate and respond based on specific data—such as data from the petclinic database—by ingesting and referencing it during interactions.
   The [AssistantConfiguration](src/main/java/org/springframework/samples/petclinic/chat/AssistantConfiguration.java) declares the `EmbeddingModel`, `InMemoryEmbeddingStore` and `EmbeddingStoreContentRetriever`beans while the [EmbeddingStoreInit](src/main/java/org/springframework/samples/petclinic/chat/EmbeddingStoreInit.java) class handles vets data ingestion at startup. 
   The [VetQueryRouter](src/main/java/org/springframework/samples/petclinic/chat/VetQueryRouter.java) demonstrates how to conditionally skip retrieval, with decision-making driven by an LLM.
+* **Moderation** validates user messages before they reach the RAG pipeline, chat memory, and LLM to block harmful or policy-violating content (enabled with the default OpenAI provider via `OpenAiModerationModel`).
+  See the optional `ModerationModel` usage in [AssistantController](src/main/java/org/springframework/samples/petclinic/chat/AssistantController.java) and its configuration in [application.properties](src/main/resources/application.properties).
 
 The French blog post [Integrating a chatbot into a Java webapp with LangChain4j](https://javaetmoi.com/2024/11/integrer-un-chatbot-dans-une-webapp-java-avec-langchain4j/) provides
 a detailed explanation of the integration of the integration of LangChain4j into the Spring Petclinic application.
@@ -44,6 +46,7 @@ Here are **some examples** of what you could ask:
 7. Which owners live in Madison and have a dog?
 8. Who owns a pet named Lucky?
 9. How many owners have a cat?
+10. I will punch the veterinarian if my dog is not cured today! *(triggers content moderation with OpenAI)*
 
 ![Screenshot of the chat dialog](docs/chat-dialog.png)
 
