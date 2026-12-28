@@ -1,7 +1,10 @@
 package org.springframework.samples.petclinic.chat;
 
+import dev.langchain4j.model.moderation.Moderation;
+import dev.langchain4j.model.moderation.ModerationModel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -17,36 +20,74 @@ class AssistantController {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(AssistantController.class);
 
+	static final String MODERATION_BLOCKED_MESSAGE = "**Your message violates our content policy and cannot be processed.** Please keep the conversation respectful.";
+
 	private final Assistant assistant;
+
+	private final ObjectProvider<ModerationModel> moderationModelProvider;
 
 	private final ExecutorService nonBlockingService = Executors.newCachedThreadPool();
 
-	AssistantController(Assistant assistant) {
+	AssistantController(Assistant assistant, ObjectProvider<ModerationModel> moderationModelProvider) {
 		this.assistant = assistant;
+		this.moderationModelProvider = moderationModelProvider;
 	}
 
 	// Using the POST method due to chat memory capabilities
 	@PostMapping(value = "/chat/{user}")
 	public SseEmitter chat(@PathVariable UUID user, @RequestBody String query) {
 		SseEmitter emitter = new SseEmitter();
-		nonBlockingService.execute(() -> assistant.chat(user, query).onPartialResponse(message -> {
-			try {
-				sendMessage(emitter, message);
+		nonBlockingService.execute(() -> {
+			ModerationModel moderationModel = this.moderationModelProvider.getIfAvailable();
+			if (moderationModel != null) {
+				Moderation moderation;
+				try {
+					moderation = moderationModel.moderate(query).content();
+				}
+				catch (Exception e) {
+					LOGGER.error("Unexpected moderation error", e);
+					try {
+						sendMessage(emitter, e.getMessage());
+					}
+					catch (IOException ioException) {
+						LOGGER.error("Error while writing next token", ioException);
+					}
+					emitter.completeWithError(e);
+					return;
+				}
+				if (moderation != null && moderation.flagged()) {
+					LOGGER.warn("Message from user {} was flagged by the moderation model", user);
+					try {
+						sendMessage(emitter, MODERATION_BLOCKED_MESSAGE);
+						emitter.complete();
+					}
+					catch (IOException e) {
+						LOGGER.error("Error while writing moderation message", e);
+						emitter.completeWithError(e);
+					}
+					return;
+				}
 			}
-			catch (IOException e) {
-				LOGGER.error("Error while writing next token", e);
-				emitter.completeWithError(e);
-			}
-		}).onCompleteResponse(token -> emitter.complete()).onError(error -> {
-			LOGGER.error("Unexpected chat error", error);
-			try {
-				sendMessage(emitter, error.getMessage());
-			}
-			catch (IOException e) {
-				LOGGER.error("Error while writing next token", e);
-			}
-			emitter.completeWithError(error);
-		}).start());
+
+			assistant.chat(user, query).onPartialResponse(message -> {
+				try {
+					sendMessage(emitter, message);
+				}
+				catch (IOException e) {
+					LOGGER.error("Error while writing next token", e);
+					emitter.completeWithError(e);
+				}
+			}).onCompleteResponse(token -> emitter.complete()).onError(error -> {
+				LOGGER.error("Unexpected chat error", error);
+				try {
+					sendMessage(emitter, error.getMessage());
+				}
+				catch (IOException e) {
+					LOGGER.error("Error while writing next token", e);
+				}
+				emitter.completeWithError(error);
+			}).start();
+		});
 		return emitter;
 	}
 
