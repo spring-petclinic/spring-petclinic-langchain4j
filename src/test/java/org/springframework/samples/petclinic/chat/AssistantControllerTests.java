@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -48,6 +49,21 @@ class AssistantControllerTests {
 		this.mockMvc.perform(asyncDispatch(result))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("first line\\nsecond line")));
+	}
+
+	@Test
+	void repliesWithErrorMessageWhenAssistantThrows() throws Exception {
+		given(this.assistant.chat(any(UUID.class), any())).willThrow(new IllegalStateException("LLM unreachable"));
+
+		var result = this.mockMvc
+			.perform(post("/chat/{user}", UUID.randomUUID()).contentType("application/json").content("\"question\""))
+			.andExpect(request().asyncStarted())
+			.andReturn();
+
+		this.mockMvc.perform(asyncDispatch(result))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString(AssistantController.CHAT_ERROR_MESSAGE)))
+			.andExpect(content().string(not(containsString("LLM unreachable"))));
 	}
 
 	private void stubAssistantResponse(String response) {
