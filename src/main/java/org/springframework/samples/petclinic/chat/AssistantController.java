@@ -47,7 +47,7 @@ class AssistantController {
 				catch (Exception e) {
 					LOGGER.error("Unexpected moderation error", e);
 					try {
-						sendMessage(emitter, e.getMessage());
+						sendMessage(emitter, "Content moderation is temporarily unavailable. Please try again later.");
 					}
 					catch (IOException ioException) {
 						LOGGER.error("Error while writing next token", ioException);
