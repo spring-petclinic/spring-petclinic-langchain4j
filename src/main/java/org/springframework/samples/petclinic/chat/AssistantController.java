@@ -1,6 +1,5 @@
 package org.springframework.samples.petclinic.chat;
 
-import dev.langchain4j.model.moderation.Moderation;
 import dev.langchain4j.model.moderation.ModerationModel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +19,7 @@ class AssistantController {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(AssistantController.class);
 
-	static final String MODERATION_BLOCKED_MESSAGE = "**Your message violates our content policy and cannot be processed.** Please keep the conversation respectful.";
+	static final String MODERATION_BLOCKED_MESSAGE = "I can't process this message. Please rephrase it or contact the clinic directly.";
 
 	private final Assistant assistant;
 
@@ -38,35 +37,17 @@ class AssistantController {
 	public SseEmitter chat(@PathVariable UUID user, @RequestBody String query) {
 		SseEmitter emitter = new SseEmitter();
 		nonBlockingService.execute(() -> {
-			ModerationModel moderationModel = this.moderationModelProvider.getIfAvailable();
-			if (moderationModel != null) {
-				Moderation moderation;
+			if (isFlagged(query)) {
+				LOGGER.warn("Message from user {} was flagged by the moderation model", user);
 				try {
-					moderation = moderationModel.moderate(query).content();
+					sendMessage(emitter, MODERATION_BLOCKED_MESSAGE);
+					emitter.complete();
 				}
-				catch (Exception e) {
-					LOGGER.error("Unexpected moderation error", e);
-					try {
-						sendMessage(emitter, "Content moderation is temporarily unavailable. Please try again later.");
-					}
-					catch (IOException ioException) {
-						LOGGER.error("Error while writing next token", ioException);
-					}
+				catch (IOException e) {
+					LOGGER.error("Error while writing moderation message", e);
 					emitter.completeWithError(e);
-					return;
 				}
-				if (moderation != null && moderation.flagged()) {
-					LOGGER.warn("Message from user {} was flagged by the moderation model", user);
-					try {
-						sendMessage(emitter, MODERATION_BLOCKED_MESSAGE);
-						emitter.complete();
-					}
-					catch (IOException e) {
-						LOGGER.error("Error while writing moderation message", e);
-						emitter.completeWithError(e);
-					}
-					return;
-				}
+				return;
 			}
 
 			assistant.chat(user, query).onPartialResponse(message -> {
@@ -89,6 +70,24 @@ class AssistantController {
 			}).start();
 		});
 		return emitter;
+	}
+
+	/**
+	 * Moderation is optional: it is skipped when the LLM provider has no
+	 * {@link ModerationModel}, and a moderation failure does not block the chat.
+	 */
+	private boolean isFlagged(String query) {
+		ModerationModel moderationModel = this.moderationModelProvider.getIfAvailable();
+		if (moderationModel == null) {
+			return false;
+		}
+		try {
+			return moderationModel.moderate(query).content().flagged();
+		}
+		catch (Exception e) {
+			LOGGER.warn("Moderation unavailable, message not checked", e);
+			return false;
+		}
 	}
 
 	private static void sendMessage(SseEmitter emitter, String message) throws IOException {

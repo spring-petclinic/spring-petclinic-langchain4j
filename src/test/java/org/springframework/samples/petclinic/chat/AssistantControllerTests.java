@@ -50,21 +50,6 @@ class AssistantControllerTests {
 			.andExpect(content().string(containsString("first line\\nsecond line")));
 	}
 
-	@Test
-	void delegatesToAssistantWhenNoModerationModelIsPresent() throws Exception {
-		stubAssistantResponse("Hello from assistant");
-
-		var result = this.mockMvc
-			.perform(post("/chat/{user}", UUID.randomUUID()).contentType("application/json").content("\"Hello\""))
-			.andExpect(request().asyncStarted())
-			.andReturn();
-
-		this.mockMvc.perform(asyncDispatch(result))
-			.andExpect(status().isOk())
-			.andExpect(content().string(containsString("Hello from assistant")));
-		verify(this.assistant).chat(any(UUID.class), anyString());
-	}
-
 	private void stubAssistantResponse(String response) {
 		TokenStream tokenStream = mock(TokenStream.class);
 		given(this.assistant.chat(any(UUID.class), any())).willReturn(tokenStream);
@@ -119,6 +104,24 @@ class AssistantControllerTests {
 				.andExpect(status().isOk())
 				.andExpect(content().string(containsString("Here are the owners")));
 			verify(this.moderationModel).moderate(safeQuery);
+			verify(assistant).chat(any(UUID.class), anyString());
+		}
+
+		@Test
+		void delegatesToAssistantWhenModerationFails() throws Exception {
+			String query = "\"Please list the owners\"";
+			given(this.moderationModel.moderate(query)).willThrow(new IllegalStateException());
+			stubAssistantResponse("Here are the owners");
+
+			var result = mockMvc
+				.perform(post("/chat/{user}", UUID.randomUUID()).contentType("application/json").content(query))
+				.andExpect(request().asyncStarted())
+				.andReturn();
+
+			mockMvc.perform(asyncDispatch(result))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Here are the owners")));
+			verify(this.moderationModel).moderate(query);
 			verify(assistant).chat(any(UUID.class), anyString());
 		}
 
