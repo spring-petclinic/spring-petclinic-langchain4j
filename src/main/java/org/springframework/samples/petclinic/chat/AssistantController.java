@@ -21,6 +21,8 @@ class AssistantController {
 
 	static final String MODERATION_BLOCKED_MESSAGE = "I can't process this message. Please rephrase it or contact the clinic directly.";
 
+	static final String CHAT_ERROR_MESSAGE = "I can't answer right now. Please try again later.";
+
 	private final Assistant assistant;
 
 	private final ObjectProvider<ModerationModel> moderationModelProvider;
@@ -39,37 +41,42 @@ class AssistantController {
 		nonBlockingService.execute(() -> {
 			if (isFlagged(query)) {
 				LOGGER.warn("Message from user {} was flagged by the moderation model", user);
-				try {
-					sendMessage(emitter, MODERATION_BLOCKED_MESSAGE);
-					emitter.complete();
-				}
-				catch (IOException e) {
-					LOGGER.error("Error while writing moderation message", e);
-					emitter.completeWithError(e);
-				}
+				sendMessageAndComplete(emitter, MODERATION_BLOCKED_MESSAGE);
 				return;
 			}
 
-			assistant.chat(user, query).onPartialResponse(message -> {
-				try {
-					sendMessage(emitter, message);
-				}
-				catch (IOException e) {
-					LOGGER.error("Error while writing next token", e);
-					emitter.completeWithError(e);
-				}
-			}).onCompleteResponse(token -> emitter.complete()).onError(error -> {
-				LOGGER.error("Unexpected chat error", error);
-				try {
-					sendMessage(emitter, error.getMessage());
-				}
-				catch (IOException e) {
-					LOGGER.error("Error while writing next token", e);
-				}
-				emitter.completeWithError(error);
-			}).start();
+			try {
+				streamAnswer(user, query, emitter);
+			}
+			catch (Exception e) {
+				// Retrieval augmentation runs before the TokenStream is returned: its
+				// failures are thrown here and never reach the onError callback
+				LOGGER.error("Unable to start the chat", e);
+				sendMessageAndComplete(emitter, CHAT_ERROR_MESSAGE);
+			}
 		});
 		return emitter;
+	}
+
+	private void streamAnswer(UUID user, String query, SseEmitter emitter) {
+		assistant.chat(user, query).onPartialResponse(message -> {
+			try {
+				sendMessage(emitter, message);
+			}
+			catch (IOException e) {
+				LOGGER.error("Error while writing next token", e);
+				emitter.completeWithError(e);
+			}
+		}).onCompleteResponse(token -> emitter.complete()).onError(error -> {
+			LOGGER.error("Unexpected chat error", error);
+			try {
+				sendMessage(emitter, error.getMessage());
+			}
+			catch (IOException e) {
+				LOGGER.error("Error while writing next token", e);
+			}
+			emitter.completeWithError(error);
+		}).start();
 	}
 
 	/**
@@ -87,6 +94,18 @@ class AssistantController {
 		catch (Exception e) {
 			LOGGER.warn("Moderation unavailable, message not checked", e);
 			return false;
+		}
+	}
+
+	private static void sendMessageAndComplete(SseEmitter emitter, String message) {
+		try {
+			sendMessage(emitter, message);
+			emitter.complete();
+		}
+		catch (IOException | IllegalStateException e) {
+			// IllegalStateException: the request has already timed out
+			LOGGER.error("Error while writing message", e);
+			emitter.completeWithError(e);
 		}
 	}
 
